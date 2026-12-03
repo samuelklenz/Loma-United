@@ -21,12 +21,17 @@ function verify(t){if(!t||typeof t!=="string")return null;const[p,s]=t.split("."
 // ---------- estado
 const SEED=[[1,"2026-11-15","FS PARTIZAN",1],[2,"2026-11-22","RACING NAZARENO FS",0],[3,"2026-11-29","SHARK TARDONES FS",0],[4,"2026-12-13","COMBINADA FC",1],[5,"2026-12-20","STANDAR DE VIEJAS",0],[6,"2027-01-10","LOS FLOJIÑOS",1],[7,"2027-01-17","REAL CLUB RENACIDOS",0],[8,"2027-01-24","SAMBA FS",1],[9,"2027-01-31","CHARLIES F.S.",0],[10,"2027-02-07","ECONOMICAS",1],[11,"2027-02-14","QUINTERCIOS 089",0],[12,"2027-02-21","LOS ROCOCOLOS",1],[13,"2027-03-07","C.D. AMPARO",0],[14,"2027-03-14","LA TAPADERA",0],[15,"2027-04-04","RATONCHENGLADBACH FS",1],[16,"2027-04-11","CAFETERIA LAS BOTIJAS",0],[17,"2027-04-18","MAKINARIOS F.S.",1],[18,"2027-04-25","SIDDHARTA VIYUELA",0],[19,"2027-05-09","ENTRENARANJOS CITY",1],[20,"2027-05-16","BARRILITO FS",0],[21,"2027-05-23","BAR EL CHICHA",1]];
 const seedM=()=>SEED.map(([j,d,r,h])=>[d,r,h,null,null,"",j]);
-const defaultState=()=>({cal:1,P:PLAYERS.map(([id])=>({id,g:0,y:0,r:0})),M:seedM(),L:Array.from({length:7},()=>({f:"1-2-1",s:[1,3,8,10,9],k:0})),by:"",at:0});
+const defaultState=()=>({cal:1,P:PLAYERS.map(([id])=>({id,g:0,a:0,y:0,r:0})),M:seedM(),L:Array.from({length:7},()=>({f:"1-2-1",s:[1,3,8,10,9],k:0})),by:"",at:0});
 const int=(v,d,max=999)=>Number.isInteger(v)&&v>=0&&v<=max?v:d;
 const txt=(s,n)=>String(s||"").replace(/[<>&"'`\\]/g,"").trim().slice(0,n);
+function cleanX(x){if(!x||typeof x!=="object")return null;const ids=new Set(PLAYERS.map(p=>p[0])),o={};
+if(Array.isArray(x.c))o.c=[...new Set(x.c.filter(i=>ids.has(i)))];
+if(Array.isArray(x.t))o.t=[...new Set(x.t.filter(i=>ids.has(i)))].slice(0,5);
+if(x.e&&typeof x.e==="object"){o.e={};for(const k of Object.keys(x.e)){const id=+k,v=x.e[k];if(ids.has(id)&&Array.isArray(v))o.e[id]=[0,1,2,3].map(i=>int(v[i],0,99))}}
+return Object.keys(o).length?o:null}
 function clean(b,cur){const o={P:[],M:[],L:[],by:cur.by,at:cur.at,cal:cur.cal};
-for(const p of cur.P){const q=Array.isArray(b.P)?b.P.find(x=>x&&x.id===p.id):null;o.P.push({id:p.id,g:int(q&&q.g,p.g),y:int(q&&q.y,p.y),r:int(q&&q.r,p.r)})}
-if(Array.isArray(b.M))for(const m of b.M.slice(0,80)){if(!Array.isArray(m)||!/^\d{4}-\d\d-\d\d$/.test(m[0]))continue;const r=txt(m[1],40);if(!r)continue;const pl=Number.isInteger(m[3])&&Number.isInteger(m[4]);o.M.push([m[0],r,m[2]?1:0,pl?int(m[3],0,99):null,pl?int(m[4],0,99):null,/^([01]\d|2[0-3]):[0-5]\d$/.test(m[5])?m[5]:"",int(m[6],0,99)])}
+for(const p of cur.P){const q=Array.isArray(b.P)?b.P.find(x=>x&&x.id===p.id):null;o.P.push({id:p.id,g:int(q&&q.g,p.g),a:int(q&&q.a,p.a|0),y:int(q&&q.y,p.y),r:int(q&&q.r,p.r)})}
+if(Array.isArray(b.M))for(const m of b.M.slice(0,80)){if(!Array.isArray(m)||!/^\d{4}-\d\d-\d\d$/.test(m[0]))continue;const r=txt(m[1],40);if(!r)continue;const pl=Number.isInteger(m[3])&&Number.isInteger(m[4]);o.M.push([m[0],r,m[2]?1:0,pl?int(m[3],0,99):null,pl?int(m[4],0,99):null,/^([01]\d|2[0-3]):[0-5]\d$/.test(m[5])?m[5]:"",int(m[6],0,99),cleanX(m[7])])}
 const ids=new Set([0,...PLAYERS.map(p=>p[0])]);
 for(let i=0;i<7;i++){const l=Array.isArray(b.L)?b.L[i]:null,c=cur.L[i];const s=l&&Array.isArray(l.s)&&l.s.length===5&&l.s.every(x=>ids.has(x))?l.s:c.s;o.L.push({f:l&&FM.includes(l.f)?l.f:c.f,s,k:l&&(l.k===0||l.k===1)?l.k:c.k})}
 return o}
