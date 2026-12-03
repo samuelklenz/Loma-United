@@ -66,13 +66,13 @@ if(req.method==="GET"&&p==="/api/votes")return send(res,200,{t:VOTES.t},"applica
 if(req.method==="POST"&&p==="/api/vote"){if(vlimited(ip))return send(res,429,{error:"Demasiados intentos. Espera unos minutos."});const b=await body(req,4e3);
 const m=typeof b.m==="string"?b.m:"";if(!STATE.M.some(x=>Number.isInteger(x[3])&&Number.isInteger(x[4])&&mkey(x)===m))return send(res,400,{error:"Ese partido no se puede votar"});
 if(typeof b.cid!=="string"||!/^[a-z0-9]{16,40}$/.test(b.cid))return send(res,400,{error:"Dispositivo no válido"});
-const ids=new Set(PLAYERS.map(x=>x[0])),r={};if(b.r&&typeof b.r==="object")for(const k of Object.keys(b.r)){const id=+k,v=b.r[k];if(ids.has(id)&&Number.isInteger(v)&&v>=0&&v<=10)r[id]=v}
+const ids=new Set(PLAYERS.map(x=>x[0])),r={};if(b.r&&typeof b.r==="object")for(const k of Object.keys(b.r)){const id=+k,v=b.r[k];if(ids.has(id)&&typeof v==="number"&&isFinite(v)&&v>=0&&v<=10)r[id]=Math.round(v*10)/10}
 if(!Object.keys(r).length)return send(res,400,{error:"Puntúa al menos a un jugador"});
 const h=crypto.createHash("sha256").update(b.cid).digest("hex").slice(0,24),ih=crypto.createHash("sha256").update(ip+SECRET).digest("hex").slice(0,16);
 const vv=VOTES.v[m]||(VOTES.v[m]=[]),ipc=VOTES.ip[m]||(VOTES.ip[m]={});
 if(vv.includes(h))return send(res,409,{error:"Ya has votado en este partido"});
 if((ipc[ih]||0)>=15||vv.length>=5000)return send(res,429,{error:"Demasiados votos desde esta conexión"});
-const t=VOTES.t[m]||(VOTES.t[m]={});for(const id in r){const c=t[id]||(t[id]=[0,0]);c[0]+=r[id];c[1]+=1}
+const t=VOTES.t[m]||(VOTES.t[m]={});for(const id in r){const c=t[id]||(t[id]=[0,0]);c[0]=Math.round((c[0]+r[id])*10)/10;c[1]+=1}
 vv.push(h);ipc[ih]=(ipc[ih]||0)+1;await saveVotes();return send(res,200,{ok:true,t:t})}
 if(req.method==="POST"&&p==="/api/votes/reset"){const mm=/^Bearer (.+)$/.exec(req.headers.authorization||"");if(!verify(mm&&mm[1]))return send(res,401,{error:"Sesión caducada"});const b=await body(req,2e3);const m=String(b.m||"");delete VOTES.t[m];delete VOTES.v[m];delete VOTES.ip[m];await saveVotes();return send(res,200,{ok:true})}
 send(res,404,{error:"No encontrado"})}catch(e){send(res,400,{error:"Petición no válida"})}}).listen(PORT,()=>{Promise.all([loadState(),loadVotes()]).then(()=>console.log("La Loma United en el puerto "+PORT+(UP_URL?" (Upstash)":" (archivo "+DATA_DIR+")")))});
