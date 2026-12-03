@@ -5,7 +5,7 @@ const DATA_DIR=process.env.DATA_DIR||path.join(__dirname,"data");
 const SECRET=process.env.SECRET||crypto.randomBytes(32).toString("hex");
 const PUB=path.join(__dirname,"public");
 const UP_URL=process.env.UPSTASH_REDIS_REST_URL,UP_TOKEN=process.env.UPSTASH_REDIS_REST_TOKEN;
-const PLAYERS=[[8,"P. Gómez"],[80,"Navas Jr."],[11,"Edufi"],[16,"Heredia"],[9,"Moyacanito"],[6,"Juli"],[3,"Serra"],[7,"Porte"],[10,"Samuelillo"],[69,"Sierra Jr."]];
+const PLAYERS=[[8,"P. Gómez"],[80,"Navas Jr."],[11,"Edufi"],[16,"Heredia"],[9,"Moyacanito"],[6,"Juli"],[3,"Serra"],[7,"Porte"],[10,"Samuelillo"],[69,"Sierra Jr."],[1,"Guille"]];
 const FM=["1-2-1","2-2","3-1","1-3"];
 const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
 // Usuario = nombre del jugador. Contraseña = el mismo nombre (se puede cambiar con la variable PASSWORDS).
@@ -19,7 +19,7 @@ const sign=p=>crypto.createHmac("sha256",SECRET).update(p).digest("base64url");
 function mint(name){const p=b64({u:name,e:Date.now()+30*864e5});return p+"."+sign(p)}
 function verify(t){if(!t||typeof t!=="string")return null;const[p,s]=t.split(".");if(!p||!s)return null;let a=Buffer.from(sign(p)),b=Buffer.from(s);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return null;try{const o=JSON.parse(Buffer.from(p,"base64url"));return o.e>Date.now()?o.u:null}catch(e){return null}}
 // ---------- estado
-const defaultState=()=>({P:PLAYERS.map(([id])=>({id,g:0,y:0,r:0})),M:[],L:Array.from({length:7},()=>({f:"1-2-1",s:[7,3,8,10,9],k:0})),by:"",at:0});
+const defaultState=()=>({P:PLAYERS.map(([id])=>({id,g:0,y:0,r:0})),M:[],L:Array.from({length:7},()=>({f:"1-2-1",s:[1,3,8,10,9],k:0})),by:"",at:0});
 const int=(v,d,max=999)=>Number.isInteger(v)&&v>=0&&v<=max?v:d;
 const txt=(s,n)=>String(s||"").replace(/[<>&"'`\\]/g,"").trim().slice(0,n);
 function clean(b,cur){const o={P:[],M:[],L:[],by:cur.by,at:cur.at};
