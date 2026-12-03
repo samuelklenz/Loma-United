@@ -1,0 +1,55 @@
+// La Loma United - servidor (solo Node, sin dependencias)
+const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
+const PORT=process.env.PORT||3000;
+const DATA_DIR=process.env.DATA_DIR||path.join(__dirname,"data");
+const SECRET=process.env.SECRET||crypto.randomBytes(32).toString("hex");
+const PUB=path.join(__dirname,"public");
+const UP_URL=process.env.UPSTASH_REDIS_REST_URL,UP_TOKEN=process.env.UPSTASH_REDIS_REST_TOKEN;
+const PLAYERS=[[8,"P. Gómez"],[80,"Navas Jr."],[11,"Edufi"],[16,"Heredia"],[9,"Moyacanito"],[6,"Juli"],[3,"Serra"],[7,"Porte"],[10,"Samuelillo"],[69,"Sierra Jr."]];
+const FM=["1-2-1","2-2","3-1","1-3"];
+const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
+// Usuario = nombre del jugador. Contraseña = el mismo nombre (se puede cambiar con la variable PASSWORDS).
+let EXTRA={};try{EXTRA=JSON.parse(process.env.PASSWORDS||"{}")}catch(e){}
+const USERS={};PLAYERS.forEach(([id,n])=>{const k=norm(n);USERS[k]={id,name:n,pass:EXTRA[k]!==undefined?String(EXTRA[k]):k}});
+const sha=s=>crypto.createHash("sha256").update(String(s)).digest();
+const same=(a,b)=>crypto.timingSafeEqual(sha(a),sha(b));
+function checkLogin(user,pass){const u=USERS[norm(user)];const given=EXTRA[norm(user)]!==undefined?String(pass||""):norm(pass);const ok=same(u?u.pass:"x"+crypto.randomBytes(4).toString("hex"),given);return u&&ok?u:null}
+const b64=o=>Buffer.from(JSON.stringify(o)).toString("base64url");
+const sign=p=>crypto.createHmac("sha256",SECRET).update(p).digest("base64url");
+function mint(name){const p=b64({u:name,e:Date.now()+30*864e5});return p+"."+sign(p)}
+function verify(t){if(!t||typeof t!=="string")return null;const[p,s]=t.split(".");if(!p||!s)return null;let a=Buffer.from(sign(p)),b=Buffer.from(s);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return null;try{const o=JSON.parse(Buffer.from(p,"base64url"));return o.e>Date.now()?o.u:null}catch(e){return null}}
+// ---------- estado
+const defaultState=()=>({P:PLAYERS.map(([id])=>({id,g:0,y:0,r:0})),M:[],L:Array.from({length:7},()=>({f:"1-2-1",s:[7,3,8,10,9],k:0})),by:"",at:0});
+const int=(v,d,max=999)=>Number.isInteger(v)&&v>=0&&v<=max?v:d;
+const txt=(s,n)=>String(s||"").replace(/[<>&"'`\\]/g,"").trim().slice(0,n);
+function clean(b,cur){const o={P:[],M:[],L:[],by:cur.by,at:cur.at};
+for(const p of cur.P){const q=Array.isArray(b.P)?b.P.find(x=>x&&x.id===p.id):null;o.P.push({id:p.id,g:int(q&&q.g,p.g),y:int(q&&q.y,p.y),r:int(q&&q.r,p.r)})}
+if(Array.isArray(b.M))for(const m of b.M.slice(0,80)){if(!Array.isArray(m)||!/^\d{4}-\d\d-\d\d$/.test(m[0]))continue;const r=txt(m[1],40);if(!r)continue;const row=[m[0],r,m[2]?1:0];if(m.length>=5&&Number.isInteger(m[3])&&Number.isInteger(m[4])){row.push(int(m[3],0,99),int(m[4],0,99))}o.M.push(row)}
+const ids=new Set([0,...PLAYERS.map(p=>p[0])]);
+for(let i=0;i<7;i++){const l=Array.isArray(b.L)?b.L[i]:null,c=cur.L[i];const s=l&&Array.isArray(l.s)&&l.s.length===5&&l.s.every(x=>ids.has(x))?l.s:c.s;o.L.push({f:l&&FM.includes(l.f)?l.f:c.f,s,k:l&&(l.k===0||l.k===1)?l.k:c.k})}
+return o}
+let STATE=defaultState();
+async function up(cmd){const r=await fetch(UP_URL,{method:"POST",headers:{Authorization:"Bearer "+UP_TOKEN},body:JSON.stringify(cmd)});return (await r.json()).result}
+async function loadState(){try{let raw=null;if(UP_URL&&UP_TOKEN)raw=await up(["GET","laloma_state"]);else{const f=path.join(DATA_DIR,"state.json");if(fs.existsSync(f))raw=fs.readFileSync(f,"utf8")}
+if(raw){const d=JSON.parse(raw);STATE=clean(d,defaultState());STATE.by=txt(d.by,40);STATE.at=int(d.at,0,9e15)}}catch(e){console.error("No se pudo leer el estado:",e.message)}}
+let saving=Promise.resolve();
+function saveState(){const raw=JSON.stringify(STATE);saving=saving.then(async()=>{try{if(UP_URL&&UP_TOKEN)await up(["SET","laloma_state",raw]);else{fs.mkdirSync(DATA_DIR,{recursive:true});const f=path.join(DATA_DIR,"state.json"),t=f+".tmp";fs.writeFileSync(t,raw);fs.renameSync(t,f)}}catch(e){console.error("No se pudo guardar:",e.message)}});return saving}
+// ---------- limite de intentos
+const tries=new Map();
+function limited(ip){const now=Date.now(),a=(tries.get(ip)||[]).filter(t=>now-t<10*60e3);tries.set(ip,a);return a.length>=8}
+function fail(ip){const a=tries.get(ip)||[];a.push(Date.now());tries.set(ip,a)}
+// ---------- http
+const TYPES={".html":"text/html; charset=utf-8",".png":"image/png",".json":"application/json"};
+const send=(res,code,body,type="application/json",extra={})=>{res.writeHead(code,{"Content-Type":type,"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...extra});res.end(typeof body==="string"||Buffer.isBuffer(body)?body:JSON.stringify(body))};
+function body(req,max=1e6){return new Promise((ok,no)=>{let n=0;const c=[];req.on("data",d=>{n+=d.length;if(n>max){no(new Error("grande"));req.destroy()}else c.push(d)});req.on("end",()=>{try{ok(JSON.parse(Buffer.concat(c).toString()||"{}"))}catch(e){no(e)}});req.on("error",no)})}
+const manifest=(admin)=>({name:admin?"La Loma United · Admin":"La Loma United",short_name:admin?"La Loma Admin":"La Loma",start_url:admin?"/admin":"/",scope:admin?"/admin":"/",display:"standalone",background_color:"#0b0b0d",theme_color:"#0b0b0d",icons:[{src:"/icon.png",sizes:"365x380",type:"image/png",purpose:"any"}]});
+http.createServer(async(req,res)=>{const url=new URL(req.url,"http://x"),p=url.pathname,ip=(req.headers["x-forwarded-for"]||req.socket.remoteAddress||"").split(",")[0].trim();
+try{
+if(req.method==="GET"&&(p==="/"||p==="/admin"||p==="/admin/")){const adm=p!=="/";return send(res,200,fs.readFileSync(path.join(PUB,"index.html")),TYPES[".html"],{"Cache-Control":"no-cache","X-Frame-Options":"DENY",...(adm?{"X-Robots-Tag":"noindex, nofollow"}:{})})}
+if(req.method==="GET"&&p==="/icon.png")return send(res,200,fs.readFileSync(path.join(PUB,"icon.png")),TYPES[".png"],{"Cache-Control":"public, max-age=86400"});
+if(req.method==="GET"&&(p==="/app.webmanifest"||p==="/admin.webmanifest"))return send(res,200,manifest(p==="/admin.webmanifest"),"application/manifest+json");
+if(req.method==="GET"&&p==="/healthz")return send(res,200,{ok:true});
+if(req.method==="GET"&&p==="/api/state")return send(res,200,{P:STATE.P,M:STATE.M,L:STATE.L,by:STATE.by,at:STATE.at},"application/json",{"Cache-Control":"no-store"});
+if(req.method==="POST"&&p==="/api/login"){if(limited(ip))return send(res,429,{error:"Demasiados intentos. Espera unos minutos."});const b=await body(req,2e3);const u=checkLogin(b.user,b.pass);if(!u){fail(ip);return send(res,401,{error:"Usuario o contraseña incorrectos"})}return send(res,200,{token:mint(u.name),user:u.name},"application/json",{"Cache-Control":"no-store"})}
+if(req.method==="POST"&&p==="/api/state"){const m=/^Bearer (.+)$/.exec(req.headers.authorization||"");const who=verify(m&&m[1]);if(!who)return send(res,401,{error:"Sesión caducada"});const b=await body(req);STATE=clean(b,STATE);STATE.by=txt(who,40);STATE.at=Date.now();await saveState();return send(res,200,{ok:true,at:STATE.at})}
+send(res,404,{error:"No encontrado"})}catch(e){send(res,400,{error:"Petición no válida"})}}).listen(PORT,()=>{loadState().then(()=>console.log("La Loma United en el puerto "+PORT+(UP_URL?" (Upstash)":" (archivo "+DATA_DIR+")")))});

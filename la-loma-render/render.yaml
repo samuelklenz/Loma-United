@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: la-loma-united
+    runtime: node
+    plan: free
+    buildCommand: echo "sin dependencias"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECRET
+        generateValue: true
