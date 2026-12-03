@@ -89,13 +89,18 @@ const TABS=[["sq","👥","Plantilla"],["mt","📅","Partidos"],["ln","🧠","Ali
 function nav(){$("#nav").innerHTML=TABS.map(t=>`<button class="${S.tab==t[0]?"on":""}" data-t="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`).join("");$("#nav").onclick=e=>{const b=e.target.closest("button");if(b){S.tab=b.dataset.t;save();draw()}}}
 function squad(){const fl=["all","POR","CIE","ALA","PIV"];
 return `<div class="grid">${S.P.map(p=>`<div class="pc"><div class="n">${p.id}</div><h3>${p.n}</h3>${sc(p.id)}${[["g","⚽"],["y","🟨"],["r","🟥"]].map(k=>`<div class="st"><i>${k[1]} ${p[k[0]]}</i>${EDIT?`<i><button data-p="${p.id}" data-k="${k[0]}" data-d="-1">−</button><button data-p="${p.id}" data-k="${k[0]}" data-d="1">+</button></i>`:""}</div>`).join("")}</div>`).join("")}</div>${EDIT?'<p class="tip">Toca + o − para apuntar goles y tarjetas. Para un partido entero es más rápido en Partidos → Resultado.</p>':""}`}
-function upc(){return S.M.filter(m=>m.length<5).sort((a,b)=>a[0]<b[0]?-1:1)[0]}
-function matches(){const A=S.M.map((m,i)=>({m,i})).sort((a,b)=>a.m[0]<b.m[0]?-1:1),pl_=A.filter(x=>x.m.length==5),up=A.filter(x=>x.m.length<5);let h="";
-if(up[0]){const m=up[0].m;h+=`<div class="card next"><small>PRÓXIMO PARTIDO · ${m[2]?"EN CASA":"FUERA"}</small><div class="big">${m[2]?S.name+" vs "+m[1]:m[1]+" vs "+S.name}</div><div class="cd" id="cd"></div></div>`}
-h+=`${EDIT?`<div class="row"><button class="btn" id="am">+ Añadir partido</button></div>`:""}<h2>Resultados</h2>`+(pl_.slice().reverse().map(x=>{const m=x.m,r=m[3]>m[4]?"W":m[3]==m[4]?"D":"L";return `<div class="card m"><div class="d">${fd(m[0])}</div><div class="t">${m[1]} <small style="color:var(--mu)">${m[2]?"(L)":"(V)"}</small></div><div class="sc ${r}">${m[3]} - ${m[4]}</div>${EDIT?`<button class="mini" data-res="${x.i}">✎</button><button class="mini" data-dm="${x.i}">✕</button>`:""}</div>`}).join("")||'<p class="tip">Aún no hay resultados</p>');
-h+="<h2>Calendario</h2>"+(up.map(x=>{const m=x.m;return `<div class="card m"><div class="d">${fd(m[0])}</div><div class="t">${m[1]}</div><small style="color:var(--mu)">${m[2]?"CASA":"FUERA"}</small>${EDIT?`<button class="mini" style="width:auto;padding:0 8px" data-res="${x.i}">Resultado</button>`:""}${EDIT?`<button class="mini" data-dm="${x.i}">✕</button>`:""}</div>`}).join("")||'<p class="tip">Sin partidos programados</p>');return h}
+const isP=m=>Number.isInteger(m[3])&&Number.isInteger(m[4]);
+function upc(){const t=ymd(new Date());return S.M.filter(m=>!isP(m)&&m[0]>=t).sort((a,b)=>a[0]<b[0]?-1:1)[0]}
+const vs=m=>m[2]?esc(S.name)+" vs "+esc(m[1]):esc(m[1])+" vs "+esc(S.name);
+const jh=m=>(m[6]?"J"+m[6]+" · ":"")+"🕐 "+(m[5]||"sin hora");
+function matches(){const t=ymd(new Date()),A=S.M.map((m,i)=>({m,i})).sort((a,b)=>a.m[0]<b.m[0]?-1:a.m[0]>b.m[0]?1:0),pl_=A.filter(x=>isP(x.m)),fu=A.filter(x=>!isP(x.m)&&x.m[0]>=t),pe=A.filter(x=>!isP(x.m)&&x.m[0]<t);let h="";
+if(fu[0]){const m=fu[0].m;h+=`<div class="card next"><small>PRÓXIMO PARTIDO · ${m[6]?"JORNADA "+m[6]+" · ":""}${m[2]?"EN CASA":"FUERA"}</small><div class="big">${vs(m)}</div><div class="tip" style="color:#fffc;margin:4px 0 0">📅 ${fd(m[0])} · 🕐 ${m[5]||"sin hora"}</div><div class="cd" id="cd"></div></div>`}
+h+=`${EDIT?`<div class="row"><button class="btn" id="am">+ Añadir partido</button></div>`:""}<h2>Resultados</h2>`+(pl_.slice().reverse().map(x=>{const m=x.m,r=m[3]>m[4]?"W":m[3]==m[4]?"D":"L";return `<div class="card m"><div class="d">${fd(m[0])}</div><div class="t">${esc(m[1])} <small style="color:var(--mu)">${m[2]?"(L)":"(V)"}</small></div><div class="sc ${r}">${m[3]} - ${m[4]}</div>${EDIT?`<button class="mini" data-res="${x.i}">✎</button><button class="mini" data-em="${x.i}">⋯</button>`:""}</div>`}).join("")||'<p class="tip">Aún no hay resultados</p>');
+const row=(x,btn)=>{const m=x.m;return `<div class="card m"><div class="d">${fd(m[0])}</div><div class="t">${esc(m[1])}<br><small style="color:var(--mu);font-size:12px;font-weight:500;text-transform:none;letter-spacing:0">${jh(m)} · ${m[2]?"CASA":"FUERA"}</small></div>${EDIT?btn+`<button class="mini" data-em="${x.i}">✎</button>`:""}</div>`};
+if(pe.length)h+="<h2>Pendientes de resultado</h2>"+pe.map(x=>row(x,`<button class="mini" style="width:auto;padding:0 8px" data-res="${x.i}">Resultado</button>`)).join("");
+h+="<h2>Calendario</h2>"+(fu.map(x=>row(x,"")).join("")||'<p class="tip">Sin partidos programados</p>')+(EDIT?'<p class="tip">Toca ✎ para poner la hora o cambiar la fecha de un partido.</p>':"");return h}
 const fd=d=>new Date(d+"T12:00").toLocaleDateString("es-ES",{weekday:"short",day:"numeric",month:"short"});
-function tick(){const e=$("#cd");if(!e)return;const m=upc();if(!m)return;let s=Math.max(0,new Date(m[0]+"T18:00")-new Date())/1000|0;const u=[["DÍAS",86400],["HORAS",3600],["MIN",60],["SEG",1]];e.innerHTML=u.map(x=>{const v=s/x[1]|0;s-=v*x[1];return `<div>${String(v).padStart(2,"0")}<small>${x[0]}</small></div>`}).join("")}
+function tick(){const e=$("#cd");if(!e)return;const m=upc();if(!m)return;let s=Math.max(0,new Date(m[0]+"T"+(m[5]||"18:00"))-new Date())/1000|0;const u=[["DÍAS",86400],["HORAS",3600],["MIN",60],["SEG",1]];e.innerHTML=u.map(x=>{const v=s/x[1]|0;s-=v*x[1];return `<div>${String(v).padStart(2,"0")}<small>${x[0]}</small></div>`}).join("")}
 setInterval(tick,1000);
 const KITS=[{t:"Granate",c:"#7b1531",n:"#fff"},{t:"Celeste",c:"#a9d4ee",n:"#111"}];
 function kitSVG(k,p,side){const K=KITS[k],sh="M56,158 L144,158 L152,236 L106,236 L100,198 L94,236 L48,236 Z",sr="M62,10 L86,6 Q100,24 114,6 L138,10 L186,42 L168,80 L146,68 L146,152 L54,152 L54,68 L32,80 L14,42 Z";let x="";
@@ -229,12 +234,12 @@ function wire3d(){if(K3){try{K3.stop()}catch(e){}K3=null}const cv=$("#k3");if(!c
 const fail=()=>{const w=$("#k3w");if(w)w.innerHTML=FBK};
 ci.onload=()=>{if(!cv.isConnected)return;try{K3=init3d(cv,ci,pp);if(!K3)fail()}catch(e){fail()}};ci.onerror=fail;ci.src=CREST}
 function stats(){const T=k=>S.P.reduce((a,p)=>a+p[k],0);const bars=(k,t)=>{const a=S.P.filter(p=>p[k]>0).sort((a,b)=>b[k]-a[k]).slice(0,6),mx=a[0]?a[0][k]:1;return `<h2>${t}</h2>`+(a.map(p=>`<div class="bar"><div class="nm">${p.s}</div><div class="tr"><i style="width:${p[k]/mx*100}%"></i></div><b>${p[k]}</b></div>`).join("")||'<p class="tip">Sin datos todavía</p>')};
-const pl_=S.M.filter(m=>m.length==5&&m[4]!==undefined&&m[3]!==undefined),w=pl_.filter(m=>m[3]>m[4]).length,d=pl_.filter(m=>m[3]==m[4]).length;
+const pl_=S.M.filter(isP),w=pl_.filter(m=>m[3]>m[4]).length,d=pl_.filter(m=>m[3]==m[4]).length;
 return `<div class="tot"><div>${T("g")}<small>⚽ GOLES</small></div><div>${T("y")}<small>🟨 AMARILLAS</small></div><div>${T("r")}<small>🟥 ROJAS</small></div></div><div class="card">Balance: <b class="W">${w}G</b> · <b class="D">${d}E</b> · <b class="L">${pl_.length-w-d}P</b></div><div class="card">${bars("g","Pichichi")}</div><div class="card">${bars("y","Más amarillas")}${bars("r","Rojas")}</div>${sbars()}`}
 function draw(){nav();ubtn();$("#v").className=EDIT?"edit":"";$("#v").innerHTML={sq:squad,mt:matches,ln:lineup,kt:kits,st:stats,nt:notes}[S.tab]();tick();wire3d()}
 
 let VT={},NV={};const mk=m=>m[0]+"|"+m[1];
-const played=()=>S.M.filter(m=>m.length==5).sort((a,b)=>a[0]<b[0]?-1:1);
+const played=()=>S.M.filter(isP).sort((a,b)=>a[0]<b[0]?-1:1);
 const curM=()=>{const pm=played();return pm.find(m=>mk(m)==S.nm)||pm[pm.length-1]};
 const vdone=k=>{try{return(JSON.parse(localStorage.getItem("ll_voted"))||[]).includes(k)}catch(e){return false}};
 const setvd=k=>{try{const a=JSON.parse(localStorage.getItem("ll_voted"))||[];a.push(k);localStorage.setItem("ll_voted",JSON.stringify(a))}catch(e){}};
@@ -269,24 +274,26 @@ if(snap()!=B){pushU(B);vib();save();const y=scrollY;draw();scrollTo(0,y)}}
 document.addEventListener("pointerup",dEnd);document.addEventListener("pointercancel",()=>{if(DR&&DR.g)DR.g.remove();DR=null});
 let R=null;const p2=n=>String(n).padStart(2,"0"),ymd=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
 function nextSat(){const d=new Date();d.setDate(d.getDate()+((6-d.getDay()+7)%7||7));return ymd(d)}
-function openNew(){R={t:"new",date:nextSat(),rival:"",home:1};mdraw()}
-function openRes(i){const m=S.M[i];R={t:"res",i,gf:m[3]||0,ga:m[4]||0,auto:m.length<5,played:m.length==5,ev:{}};mdraw()}
+function openNew(){R={t:"new",date:nextSat(),rival:"",home:1,time:""};mdraw()}
+function openEdit(i){const m=S.M[i];R={t:"new",i,date:m[0],rival:m[1],home:m[2]?1:0,time:m[5]||""};mdraw()}
+function openRes(i){const m=S.M[i];R={t:"res",i,gf:m[3]||0,ga:m[4]||0,auto:!isP(m),played:isP(m),ev:{}};mdraw()}
 const evOf=id=>R.ev[id]||(R.ev[id]={g:0,y:0,r:0});
 function mdraw(){let e=$("#md");if(!R){if(e)e.remove();return}if(!e){e=document.createElement("div");e.id="md";document.body.appendChild(e)}
-let h;if(R.t=="new"){const rv=[...new Set(S.M.map(m=>m[1]))];h=`<h2>Nuevo partido</h2><label>Fecha</label><input id="md_d" type="date" value="${R.date}"><label>Rival</label><input id="md_r" list="rv" maxlength="40" placeholder="Nombre del rival" value="${esc(R.rival)}"><datalist id="rv">${rv.map(x=>`<option value="${esc(x)}">`).join("")}</datalist><div class="seg"><button data-a="h1" class="${R.home?"on":""}">🏠 En casa</button><button data-a="h0" class="${R.home?"":"on"}">🚌 Fuera</button></div><div class="row"><button class="btn g" data-a="x">Cancelar</button><button class="btn" data-a="sv">Guardar</button></div><div class="row"><button class="btn g" data-a="svr">Guardar y poner resultado</button></div>`}
+let h;if(R.t=="new"){const rv=[...new Set(S.M.map(m=>m[1]))];h=`<h2>${R.i!==undefined?"Editar partido":"Nuevo partido"}</h2><label>Fecha</label><input id="md_d" type="date" value="${R.date}"><label>Hora</label><input id="md_t" type="time" value="${R.time||""}"><label>Rival</label><input id="md_r" list="rv" maxlength="40" placeholder="Nombre del rival" value="${esc(R.rival)}"><datalist id="rv">${rv.map(x=>`<option value="${esc(x)}">`).join("")}</datalist><div class="seg"><button data-a="h1" class="${R.home?"on":""}">🏠 En casa</button><button data-a="h0" class="${R.home?"":"on"}">🚌 Fuera</button></div><div class="row"><button class="btn g" data-a="x">Cancelar</button><button class="btn" data-a="sv">Guardar</button></div>${R.i!==undefined?`<div class="row"><button class="btn g" data-a="del">Borrar partido</button></div>`:`<div class="row"><button class="btn g" data-a="svr">Guardar y poner resultado</button></div>`}`}
 else{const m=S.M[R.i],sn=(k,t)=>`<div><small>${t}</small><div class="sn"><button class="sb" data-a="${k}-">−</button><b>${R[k]}</b><button class="sb" data-a="${k}+">+</button></div></div>`;
 h=`<h2>${R.played?"Corregir marcador":"Resultado"} · ${esc(m[1])}</h2><div class="score">${sn("gf",esc(S.name))}<span>-</span>${sn("ga",esc(m[1]))}</div>`+(R.played?`<p class="tip">Los goles y tarjetas de cada jugador se corrigen en la pestaña Plantilla.</p>`:`<h3>Goles y tarjetas del partido</h3>`+S.P.map(p=>{const v=evOf(p.id);return `<div class="pr"><span>${p.id} · ${esc(p.n)}</span>${[["g","⚽"],["y","🟨"],["r","🟥"]].map(k=>`<i>${k[1]}<button class="sb" data-a="e" data-p="${p.id}" data-k="${k[0]}" data-d="-1">−</button><b>${v[k[0]]}</b><button class="sb" data-a="e" data-p="${p.id}" data-k="${k[0]}" data-d="1">+</button></i>`).join("")}</div>`}).join("")+`<p class="tip">El marcador de La Loma sube solo con los goles que apuntes (puedes cambiarlo a mano).</p>`)+`<div class="row"><button class="btn g" data-a="x">Cancelar</button><button class="btn" data-a="sr">Guardar resultado</button></div>`}
 e.innerHTML=`<div class="sheet">${h}</div>`}
-function mdSync(){const d=$("#md_d"),r=$("#md_r");if(d)R.date=d.value;if(r)R.rival=r.value}
+function mdSync(){const d=$("#md_d"),r=$("#md_r"),t=$("#md_t");if(d)R.date=d.value;if(r)R.rival=r.value;if(t)R.time=t.value}
 document.addEventListener("click",e=>{const b=e.target.closest("#md [data-a]");if(!b&&e.target.id=="md"){R=null;mdraw();return}if(!b||!R)return;const a=b.dataset.a;mdSync();
 if(a=="x"){R=null;mdraw();return}
+if(a=="del"){if(!confirm("¿Borrar este partido?"))return;pushU(snap());S.M.splice(R.i,1);R=null;mdraw();save();draw();return}
 if(a=="h1"||a=="h0"){R.home=a=="h1"?1:0;mdraw();return}
 if(a=="sv"||a=="svr"){const r=(R.rival||"").replace(/[<>&"'`\\]/g,"").trim().slice(0,40);if(!/^\d{4}-\d\d-\d\d$/.test(R.date||"")){toast("Pon la fecha",true);return}if(!r){toast("Pon el nombre del rival",true);return}
-pushU(snap());S.M.push([R.date,r,R.home]);const i=S.M.length-1;save();if(a=="svr"){openRes(i)}else{R=null;mdraw()}draw();return}
+pushU(snap());if(R.i!==undefined){const m0=S.M[R.i];S.M[R.i]=[R.date,r,R.home,m0[3],m0[4],R.time||"",m0[6]||0];R=null;mdraw();save();draw();return}S.M.push([R.date,r,R.home,null,null,R.time||"",0]);const i=S.M.length-1;save();if(a=="svr"){openRes(i)}else{R=null;mdraw()}draw();return}
 if(a=="gf+"||a=="gf-"||a=="ga+"||a=="ga-"){const k=a.slice(0,2);R[k]=Math.max(0,Math.min(99,R[k]+(a[2]=="+"?1:-1)));if(k=="gf")R.auto=false;mdraw();return}
 if(a=="e"){const v=evOf(b.dataset.p),k=b.dataset.k;v[k]=Math.max(0,Math.min(99,v[k]+ +b.dataset.d));if(k=="g"&&R.auto)R.gf=Object.values(R.ev).reduce((s,x)=>s+x.g,0);mdraw();return}
-if(a=="sr"){pushU(snap());for(const id in R.ev){const p=pl(id),v=R.ev[id];if(p){p.g+=v.g;p.y+=v.y;p.r+=v.r}}const m=S.M[R.i];S.M[R.i]=[m[0],m[1],m[2],R.gf,R.ga];R=null;mdraw();save();draw()}});
-$("#v").onclick=e=>{const t=e.target.closest("[data-f],[data-k],[data-day],[data-fm],[data-s],[data-pp],#cp,#cl,#am,[data-res],[data-dm],[data-lk],[data-kit],[data-v],#au");if(!t)return;const L=S.L[S.day],D=t.dataset;if(!EDIT&&D.day===undefined&&D.kit===undefined&&D.v===undefined&&t.id!="au")return;const B0=EDIT?snap():null;
+if(a=="sr"){pushU(snap());for(const id in R.ev){const p=pl(id),v=R.ev[id];if(p){p.g+=v.g;p.y+=v.y;p.r+=v.r}}const m=S.M[R.i];S.M[R.i]=[m[0],m[1],m[2],R.gf,R.ga,m[5]||"",m[6]||0];R=null;mdraw();save();draw()}});
+$("#v").onclick=e=>{const t=e.target.closest("[data-f],[data-k],[data-day],[data-fm],[data-s],[data-pp],#cp,#cl,#am,[data-res],[data-em],[data-dm],[data-lk],[data-kit],[data-v],#au");if(!t)return;const L=S.L[S.day],D=t.dataset;if(!EDIT&&D.day===undefined&&D.kit===undefined&&D.v===undefined&&t.id!="au")return;const B0=EDIT?snap():null;
 if(D.f)S.f=D.f;
 else if(D.k){const p=pl(D.p);p[D.k]=Math.max(0,p[D.k]+ +D.d)}
 else if(D.day)S.day=+D.day,S.sel=null;
@@ -301,6 +308,7 @@ const id=+D.pp,from=L.s.indexOf(id);
 if(from>-1)L.s[from]=L.s[S.sel];L.s[S.sel]=id;S.sel=null}
 else if(t.id=="am"){openNew();return}
 else if(D.res!==undefined){openRes(+D.res);return}
+else if(D.em!==undefined){openEdit(+D.em);return}
 else if(D.dm!==undefined){if(!confirm("¿Borrar partido?"))return;S.M.splice(+D.dm,1)}
 else if(t.id=="cp"){S.L=S.L.map(()=>JSON.parse(JSON.stringify(L)))}
 else if(t.id=="cl"){L.s=[0,0,0,0,0]}
