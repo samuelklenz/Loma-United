@@ -42,9 +42,9 @@ if(raw){const d=JSON.parse(raw);STATE=clean(d,defaultState());STATE.by=txt(d.by,
 let saving=Promise.resolve();
 function saveState(){const raw=JSON.stringify(STATE);saving=saving.then(async()=>{try{if(UP_URL&&UP_TOKEN)await up(["SET","laloma_state",raw]);else{fs.mkdirSync(DATA_DIR,{recursive:true});const f=path.join(DATA_DIR,"state.json"),t=f+".tmp";fs.writeFileSync(t,raw);fs.renameSync(t,f)}}catch(e){console.error("No se pudo guardar:",e.message)}});return saving}
 // ---------- votos de los partidos (notas 0-10, un voto por persona y partido)
-let VOTES={t:{},v:{},ip:{}};
+let VOTES={t:{},v:{},ip:{},mv:{},mvv:{},mvip:{}};
 async function loadVotes(){try{let raw=null;if(UP_URL&&UP_TOKEN)raw=await up(["GET","laloma_votes"]);else{const f=path.join(DATA_DIR,"votes.json");if(fs.existsSync(f))raw=fs.readFileSync(f,"utf8")}
-if(raw){const d=JSON.parse(raw);if(d&&typeof d==="object")VOTES={t:d.t||{},v:d.v||{},ip:d.ip||{}}}}catch(e){console.error("No se pudieron leer los votos:",e.message)}}
+if(raw){const d=JSON.parse(raw);if(d&&typeof d==="object")VOTES={t:d.t||{},v:d.v||{},ip:d.ip||{},mv:d.mv||{},mvv:d.mvv||{},mvip:d.mvip||{}}}}catch(e){console.error("No se pudieron leer los votos:",e.message)}}
 function saveVotes(){const raw=JSON.stringify(VOTES);saving=saving.then(async()=>{try{if(UP_URL&&UP_TOKEN)await up(["SET","laloma_votes",raw]);else{fs.mkdirSync(DATA_DIR,{recursive:true});const f=path.join(DATA_DIR,"votes.json"),t=f+".tmp";fs.writeFileSync(t,raw);fs.renameSync(t,f)}}catch(e){console.error("No se pudo guardar los votos:",e.message)}});return saving}
 const mkey=m=>m[0]+"|"+m[1];
 const vtries=new Map();
@@ -67,7 +67,7 @@ if(req.method==="GET"&&p==="/healthz")return send(res,200,{ok:true});
 if(req.method==="GET"&&p==="/api/state")return send(res,200,{P:STATE.P,M:STATE.M,L:STATE.L,by:STATE.by,at:STATE.at},"application/json",{"Cache-Control":"no-store"});
 if(req.method==="POST"&&p==="/api/login"){if(limited(ip))return send(res,429,{error:"Demasiados intentos. Espera unos minutos."});const b=await body(req,2e3);const u=checkLogin(b.user,b.pass);if(!u){fail(ip);return send(res,401,{error:"Usuario o contraseña incorrectos"})}return send(res,200,{token:mint(u.name),user:u.name},"application/json",{"Cache-Control":"no-store"})}
 if(req.method==="POST"&&p==="/api/state"){const m=/^Bearer (.+)$/.exec(req.headers.authorization||"");const who=verify(m&&m[1]);if(!who)return send(res,401,{error:"Sesión caducada"});const b=await body(req);STATE=clean(b,STATE);STATE.by=txt(who,40);STATE.at=Date.now();await saveState();return send(res,200,{ok:true,at:STATE.at})}
-if(req.method==="GET"&&p==="/api/votes")return send(res,200,{t:VOTES.t},"application/json",{"Cache-Control":"no-store"});
+if(req.method==="GET"&&p==="/api/votes")return send(res,200,{t:VOTES.t,mv:VOTES.mv},"application/json",{"Cache-Control":"no-store"});
 if(req.method==="POST"&&p==="/api/vote"){if(vlimited(ip))return send(res,429,{error:"Demasiados intentos. Espera unos minutos."});const b=await body(req,4e3);
 const m=typeof b.m==="string"?b.m:"";if(!STATE.M.some(x=>Number.isInteger(x[3])&&Number.isInteger(x[4])&&mkey(x)===m))return send(res,400,{error:"Ese partido no se puede votar"});
 if(typeof b.cid!=="string"||!/^[a-z0-9]{16,40}$/.test(b.cid))return send(res,400,{error:"Dispositivo no válido"});
@@ -79,5 +79,14 @@ if(vv.includes(h))return send(res,409,{error:"Ya has votado en este partido"});
 if((ipc[ih]||0)>=15||vv.length>=5000)return send(res,429,{error:"Demasiados votos desde esta conexión"});
 const t=VOTES.t[m]||(VOTES.t[m]={});for(const id in r){const c=t[id]||(t[id]=[0,0]);c[0]=Math.round((c[0]+r[id])*10)/10;c[1]+=1}
 vv.push(h);ipc[ih]=(ipc[ih]||0)+1;await saveVotes();return send(res,200,{ok:true,t:t})}
-if(req.method==="POST"&&p==="/api/votes/reset"){const mm=/^Bearer (.+)$/.exec(req.headers.authorization||"");if(!verify(mm&&mm[1]))return send(res,401,{error:"Sesión caducada"});const b=await body(req,2e3);const m=String(b.m||"");delete VOTES.t[m];delete VOTES.v[m];delete VOTES.ip[m];await saveVotes();return send(res,200,{ok:true})}
+if(req.method==="POST"&&p==="/api/mvp"){if(vlimited(ip))return send(res,429,{error:"Demasiados intentos. Espera unos minutos."});const b=await body(req,2e3);
+const m=typeof b.m==="string"?b.m:"";if(!STATE.M.some(x=>Number.isInteger(x[3])&&Number.isInteger(x[4])&&mkey(x)===m))return send(res,400,{error:"Ese partido no se puede votar"});
+if(typeof b.cid!=="string"||!/^[a-z0-9]{16,40}$/.test(b.cid))return send(res,400,{error:"Dispositivo no válido"});
+const id=+b.p;if(!PLAYERS.some(x=>x[0]===id))return send(res,400,{error:"Jugador no válido"});
+const h=crypto.createHash("sha256").update(b.cid).digest("hex").slice(0,24),ih=crypto.createHash("sha256").update(ip+SECRET).digest("hex").slice(0,16);
+const vv=VOTES.mvv[m]||(VOTES.mvv[m]=[]),ipc=VOTES.mvip[m]||(VOTES.mvip[m]={});
+if(vv.includes(h))return send(res,409,{error:"Ya has votado al MVP de este partido"});
+if((ipc[ih]||0)>=15||vv.length>=5000)return send(res,429,{error:"Demasiados votos desde esta conexión"});
+const t=VOTES.mv[m]||(VOTES.mv[m]={});t[id]=(t[id]||0)+1;vv.push(h);ipc[ih]=(ipc[ih]||0)+1;await saveVotes();return send(res,200,{ok:true,mv:t})}
+if(req.method==="POST"&&p==="/api/votes/reset"){const mm=/^Bearer (.+)$/.exec(req.headers.authorization||"");if(!verify(mm&&mm[1]))return send(res,401,{error:"Sesión caducada"});const b=await body(req,2e3);const m=String(b.m||"");delete VOTES.t[m];delete VOTES.v[m];delete VOTES.ip[m];delete VOTES.mv[m];delete VOTES.mvv[m];delete VOTES.mvip[m];await saveVotes();return send(res,200,{ok:true})}
 send(res,404,{error:"No encontrado"})}catch(e){send(res,400,{error:"Petición no válida"})}}).listen(PORT,()=>{Promise.all([loadState(),loadVotes()]).then(()=>console.log("La Loma United en el puerto "+PORT+(UP_URL?" (Upstash)":" (archivo "+DATA_DIR+")")))});
